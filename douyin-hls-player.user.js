@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         抖音直播 HLS 备用播放器
 // @namespace    local.dyplayer
-// @version      2.5.0
+// @version      2.6.0
 // @description  只在抖音原生播放器无法播放时，原地替换为 HLS 直连播放器；自动测速选清晰度，自带底部操作栏。正常直播间不做任何改动。
 // @author       EthanZhu1679
 // @match        https://live.douyin.com/*
@@ -443,7 +443,21 @@
     v.style.cssText = 'position:absolute!important;left:0!important;top:0!important;' +
       'width:100%!important;height:100%!important;object-fit:contain!important;' +
       'background:#000!important;display:block!important;visibility:visible!important;opacity:1!important;';
+    // 暂停/播放状态变化时同步底部操作栏按钮图标
+    v.addEventListener('play', updatePauseBtn);
+    v.addEventListener('playing', updatePauseBtn);
+    v.addEventListener('pause', updatePauseBtn);
     return v;
+  }
+
+  // 底部暂停按钮：播放中显示暂停图标，暂停时显示播放图标
+  function updatePauseBtn() {
+    const ui = state.ui;
+    if (!ui || !ui.pauseBtn) return;
+    const v = state.video;
+    const paused = !v || v.paused;
+    ui.pauseBtn.textContent = paused ? '▶' : '⏸';
+    ui.pauseBtn.title = paused ? '播放' : '暂停';
   }
 
   // 左上角提示避让抖音的直播间顶栏（#room_info_bar），放在它下方
@@ -578,6 +592,12 @@
     const spacer = document.createElement('span');
     spacer.style.cssText = 'flex:1;';
 
+    const pauseBtn = document.createElement('button');
+    pauseBtn.textContent = '▶';
+    pauseBtn.title = '播放';
+    pauseBtn.style.cssText = 'background:transparent;border:0;color:#fff;font-size:18px;' +
+      'cursor:pointer;padding:0 4px;line-height:1;';
+
     const fsBtn = document.createElement('button');
     fsBtn.textContent = '⛶';
     fsBtn.title = '全屏';
@@ -589,6 +609,7 @@
     bar.appendChild(muteBtn);
     bar.appendChild(vol);
     bar.appendChild(spacer);
+    bar.appendChild(pauseBtn);
     bar.appendChild(fsBtn);
 
     // 提示和操作栏放到 body 下的独立浮层里，避免被抖音的礼物栏（#BottomLayout，z-index:10）
@@ -606,7 +627,8 @@
     state.overlay = overlay;
     state.listeners = [];
     state.video = v;
-    state.ui = { hint: hint, bar: bar, sel: sel, muteBtn: muteBtn, vol: vol, fsBtn: fsBtn };
+    state.ui = { hint: hint, bar: bar, sel: sel, muteBtn: muteBtn, vol: vol, pauseBtn: pauseBtn, fsBtn: fsBtn };
+    updatePauseBtn();
 
     (document.body || document.documentElement).appendChild(overlay);
     syncOverlayHost();
@@ -675,6 +697,18 @@
       video.muted = val === 0;
       video.volume = val;
       muteBtn.textContent = video.muted ? '🔇' : '🔊';
+      showBar();
+    });
+
+    pauseBtn.addEventListener('click', function () {
+      const video = state.video;
+      if (!video) return;
+      if (video.paused) {
+        try { video.play().catch(showPlayBtn); } catch (e) {}
+      } else {
+        try { video.pause(); } catch (e) {}
+      }
+      updatePauseBtn();
       showBar();
     });
 
@@ -995,6 +1029,7 @@
     if (old && old.parentNode) old.parentNode.replaceChild(v, old);
     else state.stage.insertBefore(v, state.stage.firstChild);
     state.video = v;
+    updatePauseBtn();
 
     v.addEventListener('playing', function () {
       if (state.playBtn) { try { state.playBtn.remove(); } catch (e) {} state.playBtn = null; }
